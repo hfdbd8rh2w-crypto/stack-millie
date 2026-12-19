@@ -1,0 +1,201 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width,initial-scale=1.0"/>
+  <meta name="theme-color" content="#140812"/>
+  <meta name="description" content="STACK // Glitter Spectrum — drop sparkly blocks, chase perfect streaks, unlock mascots, and race to 25."/>
+  <title>STACK // Glitter Spectrum</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml"/>
+  <link rel="stylesheet" href="styles.css"/>
+</head>
+<body>
+  <canvas id="bg"></canvas>
+  <div class="wrap">
+    <header>
+      <div class="logo">STACK // GLITTER</div>
+      <div class="stats">
+        <span>Best: <span id="h-best">0</span></span>
+        <span>Mascots: <span id="h-mc">0/8</span></span>
+        <button class="icon-btn" id="mute-btn" type="button" aria-label="Toggle sound">🔊</button>
+      </div>
+    </header>
+
+    <nav class="tabs">
+      <button class="tab active" data-t="home" type="button">Home & Feed</button>
+      <button class="tab" data-t="skins" type="button">Skins & Draw</button>
+      <button class="tab" data-t="train" type="button">Trainer</button>
+      <button class="tab" data-t="race" type="button">Stack Race</button>
+      <button class="tab" data-t="mascots" type="button">Mascots</button>
+    </nav>
+
+    <section id="home" class="view active">
+      <div class="grid">
+        <div>
+          <div class="card">
+            <h2>Spectrum Glitter Stack</h2>
+            <p class="lead">Starts in sparkly pink and fades across the full colour spectrum as speed automatically climbs. Unlock mascots as the tower grows — the run never has to stop for a reward screen.</p>
+            <div class="row">
+              <button class="btn" id="play-classic" type="button">Play Stack</button>
+              <button class="btn2" id="how-btn" type="button">How to Play</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Updates & Posts</h2>
+            <div class="post"><span class="tag">Patch 2.4</span><h3>Spectrum Background & Block Fades</h3><p>Smooth transitions from signature sparkle pink through coral, violet, cyan, and emerald.</p></div>
+            <div class="post"><span class="tag">Studio</span><h3>Custom Skin Drawing Canvas</h3><p>Paint your own glitter or $$$ block skins and use them live in-game.</p></div>
+            <div class="post"><span class="tag">Community</span><h3>@velvet_nova reached 74 Blocks!</h3><p>"Warming up on the Center-Lock trainer makes perfect streaks effortless."</p></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2>Quick Modes</h2>
+          <div class="post">
+            <h3>VS Stack Race</h3>
+            <p>Race 3 rivals to 25 blocks first.</p>
+            <button class="btn2" data-go="race" type="button">Race Lobby</button>
+          </div>
+          <div class="post">
+            <h3>Reflex & Rhythm Trainer</h3>
+            <p>Sharpen drop timing before a run.</p>
+            <button class="btn2" data-go="train" type="button">Open Trainer</button>
+          </div>
+          <div class="post">
+            <h3>Career</h3>
+            <p>Runs: <b id="h-runs">0</b> · Perfects: <b id="h-perf">0</b> · Race wins: <b id="h-wins">0</b></p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="skins" class="view">
+      <div class="card">
+        <h2>Select Skin</h2>
+        <div class="skins" id="skin-list"></div>
+      </div>
+      <div class="card">
+        <h2>Design Your Own Skin</h2>
+        <div class="tools row">
+          <input type="color" id="bcol" value="#ffffff" aria-label="Brush colour"/>
+          <select id="bsz" class="btn2" aria-label="Brush size">
+            <option value="5">Fine</option>
+            <option value="11" selected>Medium</option>
+            <option value="18">Bold</option>
+          </select>
+          <button class="btn2" id="stamp-money" type="button">Stamp $$$</button>
+          <button class="btn2" id="stamp-glitter" type="button">Glitter</button>
+          <button class="btn2" id="reset-skin" type="button">Reset</button>
+        </div>
+        <canvas id="skin-c" width="220" height="220"></canvas>
+      </div>
+    </section>
+
+    <section id="train" class="view">
+      <div class="grid">
+        <div class="card" style="text-align:center">
+          <h2>Center-Lock Reflex</h2>
+          <p class="lead">Drop when the bar sits in the white-lined centre.</p>
+          <div class="trainer-track">
+            <div class="trainer-zone"></div>
+            <div id="tslide"></div>
+          </div>
+          <button class="btn" id="train-drop" type="button">DROP</button>
+          <p class="fb" id="tfb">Streak: 0</p>
+        </div>
+        <div class="card" style="text-align:center">
+          <h2>Rhythm Tempo Pulse</h2>
+          <p class="lead">Tap when the ring flashes pink.</p>
+          <div class="ring" id="tring">TAP</div>
+          <p class="fb" id="rfb">Tap when the ring flashes pink!</p>
+        </div>
+      </div>
+    </section>
+
+    <section id="race" class="view">
+      <div class="card">
+        <h2>Stack Race (First to 25)</h2>
+        <p class="lead">You vs CyberVixen, VelvetAce, and NeonKira. Perfect drops keep your tower wide and fast.</p>
+        <div id="lanes"></div>
+        <button class="btn" id="play-race" type="button">Start Race</button>
+      </div>
+    </section>
+
+    <section id="mascots" class="view">
+      <div class="card">
+        <h2>Level Mascots</h2>
+        <p class="lead">Reach each height in a single run to unlock the mascot. Unlocks stay saved on this device.</p>
+        <div class="mascots" id="mgal"></div>
+      </div>
+    </section>
+
+    <footer class="note">Tap, click, or Space to drop · Esc to pause</footer>
+  </div>
+
+  <div id="arena">
+    <div id="hud">
+      <div id="score">0</div>
+      <div id="combo"></div>
+      <div id="judge"></div>
+    </div>
+    <div id="arena-tools">
+      <button class="icon-btn" id="pause-btn" type="button" aria-label="Pause">❚❚</button>
+      <button class="icon-btn" id="quit-btn" type="button" aria-label="Quit">✕</button>
+    </div>
+    <div id="toast">You've beat your high score! Well done!</div>
+    <div id="mban">
+      <canvas id="bmc" width="48" height="48"></canvas>
+      <div>
+        <div style="font-size:.7rem;color:var(--p2);font-weight:800">MASCOT UNLOCKED</div>
+        <div id="bmn" style="font-weight:900"></div>
+      </div>
+    </div>
+    <div id="race-hud"></div>
+    <div id="hint">Tap or press Space to drop</div>
+    <canvas id="gc"></canvas>
+  </div>
+
+  <div id="count"><div id="count-n">3</div></div>
+
+  <div id="pause">
+    <div class="mbox">
+      <h2 style="font-size:1.6rem">PAUSED</h2>
+      <p class="lead">The tower is waiting.</p>
+      <div class="actions">
+        <button class="btn" id="resume-btn" type="button">Resume</button>
+        <button class="btn2" id="pause-home" type="button">Go Home</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="over">
+    <div class="mbox">
+      <h2 id="otitle" style="font-size:1.6rem">RUN COMPLETE</h2>
+      <div class="scorebox">
+        <div class="lbl">TOTAL SCORE</div>
+        <div id="fscore">0</div>
+        <div class="bestline">Best: <span id="fbest">0</span></div>
+      </div>
+      <p id="fmasc"></p>
+      <div class="actions">
+        <button class="btn" id="again-btn" type="button">Play Again</button>
+        <button class="btn2" id="home-btn" type="button">Go Home</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="help">
+    <div class="mbox">
+      <h2 style="font-size:1.6rem">HOW TO PLAY</h2>
+      <ul class="help-list">
+        <li>A block slides back and forth above the tower.</li>
+        <li>Tap, click, or press Space to drop it.</li>
+        <li>The overhang is sliced off. Miss completely and the run ends.</li>
+        <li>Land near-perfect and the combo grows. Four perfects in a row widen the block.</li>
+        <li>Race mode: first to 25 wins. Esc pauses.</li>
+      </ul>
+      <button class="btn" id="help-close" type="button">Got it</button>
+    </div>
+  </div>
+
+  <script src="game.js"></script>
+</body>
+</html>
