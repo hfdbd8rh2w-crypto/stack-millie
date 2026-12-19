@@ -11,6 +11,8 @@ A glittery isometric stacking game. Drop sliding blocks, keep perfect streaks, u
 
 Controls: tap, click, or press Space to drop. Escape pauses.
 
+Scores, career stats, trainer bests, mascots, and skins stay saved on this device after you close or reload the page.
+
 ## Local
 
 Open `index.html` in a browser, or serve the folder:

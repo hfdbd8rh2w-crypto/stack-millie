@@ -30,26 +30,197 @@
   const PERFECT = 7;
   const RACE_GOAL = 25;
 
+  const SAVE_KEY = "sg_save_v1";
+  const HISTORY_LIMIT = 12;
+  const IDB_NAME = "stack-glitter";
+
+  function readRaw(key) {
+    try { return localStorage.getItem(key); }
+    catch { return null; }
+  }
+
+  function writeRaw(key, value) {
+    try { localStorage.setItem(key, value); return true; }
+    catch { return false; }
+  }
+
+  function num(v) {
+    const n = +v;
+    return Number.isFinite(n) && n > 0 ? n : 0;
+  }
+
+  function defaultSave() {
+    return {
+      v: 1,
+      best: 0,
+      last: 0,
+      runs: 0,
+      perfects: 0,
+      wins: 0,
+      trainBest: 0,
+      rhythmBest: 0,
+      history: [],
+      unlocked: [],
+      skin: "pink",
+      mute: false,
+      updatedAt: 0,
+    };
+  }
+
+  function cleanHistory(list) {
+    if (!Array.isArray(list)) return [];
+    return list.slice(0, HISTORY_LIMIT).map((row) => ({
+      score: num(row && row.score),
+      mode: row && row.mode === "race" ? "race" : "classic",
+      won: !!(row && row.won),
+      at: num(row && row.at) || Date.now(),
+    }));
+  }
+
+  function normalize(raw) {
+    const base = defaultSave();
+    if (!raw || typeof raw !== "object") return base;
+    const unlocked = Array.isArray(raw.unlocked)
+      ? raw.unlocked.map((n) => +n).filter((n) => Number.isFinite(n))
+      : [];
+    return {
+      v: 1,
+      best: num(raw.best),
+      last: num(raw.last),
+      runs: num(raw.runs),
+      perfects: num(raw.perfects),
+      wins: num(raw.wins),
+      trainBest: num(raw.trainBest),
+      rhythmBest: num(raw.rhythmBest),
+      history: cleanHistory(raw.history),
+      unlocked,
+      skin: typeof raw.skin === "string" && raw.skin ? raw.skin : "pink",
+      mute: !!raw.mute,
+      updatedAt: num(raw.updatedAt),
+    };
+  }
+
+  function migrateLegacy() {
+    const save = defaultSave();
+    save.best = num(readRaw("sg_best"));
+    save.runs = num(readRaw("sg_runs"));
+    save.perfects = num(readRaw("sg_perf"));
+    save.wins = num(readRaw("sg_wins"));
+    save.skin = readRaw("sg_skin") || "pink";
+    save.mute = readRaw("sg_mute") === "1";
+    try { save.unlocked = JSON.parse(readRaw("sg_masc") || "[]"); }
+    catch { save.unlocked = []; }
+    if (!Array.isArray(save.unlocked)) save.unlocked = [];
+    return normalize(save);
+  }
+
+  function loadLocal() {
+    const raw = readRaw(SAVE_KEY);
+    if (raw) {
+      try { return normalize(JSON.parse(raw)); }
+      catch { return migrateLegacy(); }
+    }
+    return migrateLegacy();
+  }
+
+  function idbOpen() {
+    return new Promise((resolve) => {
+      try {
+        const req = indexedDB.open(IDB_NAME, 1);
+        req.onupgradeneeded = () => {
+          if (!req.result.objectStoreNames.contains("save")) req.result.createObjectStore("save");
+        };
+        req.onsuccess = () => resolve(req.result);
+        req.onerror = () => resolve(null);
+      } catch { resolve(null); }
+    });
+  }
+
+  function idbPut(value) {
+    idbOpen().then((db) => {
+      if (!db) return;
+      try {
+        const tx = db.transaction("save", "readwrite");
+        tx.objectStore("save").put(value, "profile");
+        tx.oncomplete = () => db.close();
+        tx.onerror = () => db.close();
+      } catch { db.close(); }
+    });
+  }
+
+  function idbGet() {
+    return idbOpen().then((db) => {
+      if (!db) return null;
+      return new Promise((resolve) => {
+        try {
+          const tx = db.transaction("save", "readonly");
+          const get = tx.objectStore("save").get("profile");
+          get.onsuccess = () => { db.close(); resolve(get.result || null); };
+          get.onerror = () => { db.close(); resolve(null); };
+        } catch {
+          db.close();
+          resolve(null);
+        }
+      });
+    });
+  }
+
+  let save = loadLocal();
+  let saveWarned = false;
+
+  function snapshot() {
+    return {
+      v: 1,
+      best: save.best,
+      last: save.last,
+      runs: save.runs,
+      perfects: save.perfects,
+      wins: save.wins,
+      trainBest: save.trainBest,
+      rhythmBest: save.rhythmBest,
+      history: save.history,
+      unlocked: save.unlocked,
+      skin: save.skin,
+      mute: save.mute,
+      updatedAt: save.updatedAt,
+    };
+  }
+
+  function persist() {
+    save.updatedAt = Date.now();
+    const data = snapshot();
+    const ok = writeRaw(SAVE_KEY, JSON.stringify(data));
+    writeRaw("sg_best", String(save.best));
+    writeRaw("sg_runs", String(save.runs));
+    writeRaw("sg_perf", String(save.perfects));
+    writeRaw("sg_wins", String(save.wins));
+    writeRaw("sg_masc", JSON.stringify(save.unlocked));
+    writeRaw("sg_skin", save.skin);
+    writeRaw("sg_mute", save.mute ? "1" : "0");
+    idbPut(data);
+    if (!ok && !saveWarned) {
+      saveWarned = true;
+      showToast("Scores could not be saved on this device.");
+    }
+  }
+
   const store = {
-    get best() { return +localStorage.getItem("sg_best") || 0; },
-    set best(v) { localStorage.setItem("sg_best", String(v)); },
-    get unlocked() {
-      try { return JSON.parse(localStorage.getItem("sg_masc") || "[]"); }
-      catch { return []; }
-    },
-    set unlocked(v) { localStorage.setItem("sg_masc", JSON.stringify(v)); },
-    get skin() { return localStorage.getItem("sg_skin") || "pink"; },
-    set skin(v) { localStorage.setItem("sg_skin", v); },
-    get mute() { return localStorage.getItem("sg_mute") === "1"; },
-    set mute(v) { localStorage.setItem("sg_mute", v ? "1" : "0"); },
-    get runs() { return +localStorage.getItem("sg_runs") || 0; },
-    set runs(v) { localStorage.setItem("sg_runs", String(v)); },
-    get perfects() { return +localStorage.getItem("sg_perf") || 0; },
-    set perfects(v) { localStorage.setItem("sg_perf", String(v)); },
-    get wins() { return +localStorage.getItem("sg_wins") || 0; },
-    set wins(v) { localStorage.setItem("sg_wins", String(v)); },
-    get drawing() { return localStorage.getItem("sg_draw") || ""; },
-    set drawing(v) { localStorage.setItem("sg_draw", v); },
+    get best() { return save.best; },
+    set best(v) { save.best = num(v); persist(); },
+    get unlocked() { return save.unlocked.slice(); },
+    set unlocked(v) { save.unlocked = Array.isArray(v) ? v.slice() : []; persist(); },
+    get skin() { return save.skin || "pink"; },
+    set skin(v) { save.skin = v; persist(); },
+    get mute() { return !!save.mute; },
+    set mute(v) { save.mute = !!v; persist(); },
+    get runs() { return save.runs; },
+    set runs(v) { save.runs = num(v); persist(); },
+    get perfects() { return save.perfects; },
+    set perfects(v) { save.perfects = num(v); persist(); },
+    get wins() { return save.wins; },
+    set wins(v) { save.wins = num(v); persist(); },
+    get drawing() { return readRaw("sg_draw") || ""; },
+    set drawing(v) { writeRaw("sg_draw", v); },
   };
 
   let best = store.best;
@@ -160,12 +331,38 @@
     }).join("");
   }
 
+  function renderHistory() {
+    const list = $("h-history");
+    list.replaceChildren();
+    if (!save.history.length) {
+      const empty = document.createElement("li");
+      empty.textContent = "No saved runs yet. Finish a stack and the score will stay here.";
+      list.append(empty);
+      return;
+    }
+    save.history.forEach((row) => {
+      const item = document.createElement("li");
+      const modeName = row.mode === "race" ? (row.won ? "Race win" : "Race") : "Classic";
+      const when = document.createElement("span");
+      when.textContent = " · " + new Date(row.at).toLocaleString();
+      item.append(document.createTextNode(`${modeName} · ${row.score}`), when);
+      list.append(item);
+    });
+  }
+
   function syncUI() {
     $("h-best").textContent = best;
+    $("h-best-card").textContent = best;
+    $("h-last").textContent = save.last;
     $("h-mc").textContent = `${unlocked.length}/${MASCOTS.length}`;
     $("h-runs").textContent = store.runs;
     $("h-perf").textContent = store.perfects;
     $("h-wins").textContent = store.wins;
+    $("h-train").textContent = save.trainBest;
+    $("h-rhythm").textContent = save.rhythmBest;
+    $("tbest").textContent = `Best streak: ${save.trainBest}`;
+    $("rbest").textContent = `Best combo: ${save.rhythmBest}`;
+    renderHistory();
     $("mute-btn").textContent = muted ? "🔇" : "🔊";
     $("skin-list").innerHTML = SKINS.map((s) =>
       `<div class="skin ${skin === s.id ? "sel" : ""}" data-skin="${s.id}">
@@ -277,6 +474,11 @@
     const c = tp + 7;
     if (c >= 42 && c <= 58) {
       ts += 1;
+      if (ts > save.trainBest) {
+        save.trainBest = ts;
+        persist();
+        syncUI();
+      }
       $("tfb").textContent = `LOCKED! Streak: ${ts}`;
       beep(720, 0.08);
     } else {
@@ -297,6 +499,11 @@
   function hitTempo() {
     if (tOn) {
       tHit += 1;
+      if (tHit > save.rhythmBest) {
+        save.rhythmBest = tHit;
+        persist();
+        syncUI();
+      }
       $("rfb").textContent = `On beat! Combo: ${tHit}`;
       beep(640, 0.07);
     } else {
@@ -443,6 +650,8 @@
     if (score > best) {
       best = score;
       store.best = best;
+      $("h-best").textContent = best;
+      $("h-best-card").textContent = best;
       if (!beatRun && best > 1) {
         beatRun = true;
         showToast("You've beat your high score! Well done!");
@@ -460,13 +669,33 @@
     spawn();
   }
 
+  let runSaved = false;
+
+  function saveRun(won, abandon = false) {
+    if (runSaved) return;
+    if (abandon && score <= 0) return;
+    runSaved = true;
+    save.runs += 1;
+    save.last = score;
+    if (score > save.best) save.best = score;
+    if (score > best) best = score;
+    if (mode === "race" && won) save.wins += 1;
+    save.history.unshift({
+      score,
+      mode: mode === "race" ? "race" : "classic",
+      won: !!won,
+      at: Date.now(),
+    });
+    save.history = save.history.slice(0, HISTORY_LIMIT);
+    persist();
+  }
+
   function over(won) {
     run = false;
     paused = false;
     counting = false;
     cur = null;
-    store.runs = store.runs + 1;
-    if (mode === "race" && won) store.wins = store.wins + 1;
+    saveRun(won);
     syncUI();
     $("pause").classList.remove("active");
     $("count").classList.remove("active");
@@ -482,6 +711,7 @@
   }
 
   function goHome() {
+    if ((run || paused) && !counting) saveRun(false, true);
     run = false;
     paused = false;
     counting = false;
@@ -550,6 +780,7 @@
     debris = [];
     sparks = [];
     score = combo = camY = tCamY = 0;
+    runSaved = false;
     beatRun = false;
     runMascots = [];
     dropLock = 0;
@@ -786,6 +1017,31 @@
 
   addEventListener("resize", () => {
     if ($("arena").classList.contains("active")) resizeGame();
+  });
+
+  addEventListener("pagehide", () => {
+    if ((run || paused) && !counting) saveRun(false, true);
+  });
+
+  idbGet().then((remote) => {
+    const restored = remote ? normalize(remote) : null;
+    const localStamp = save.updatedAt;
+    const hasLocal = !!readRaw(SAVE_KEY);
+    if (restored && (!hasLocal || restored.updatedAt > localStamp) && restored.updatedAt >= localStamp) {
+      const keepDrawingSkin = save.skin;
+      save = restored;
+      if (!restored.skin) save.skin = keepDrawingSkin;
+      best = save.best;
+      unlocked = save.unlocked.slice();
+      skin = save.skin;
+      muted = save.mute;
+      writeRaw(SAVE_KEY, JSON.stringify(snapshot()));
+      syncUI();
+    } else if (hasLocal || save.best || save.runs || save.history.length) {
+      persist();
+    } else if (restored) {
+      idbPut(snapshot());
+    }
   });
 
   loadSkinCanvas();
